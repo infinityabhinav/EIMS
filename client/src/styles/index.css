@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-1: #edf7f6;
+  --bg-2: #f7fafc;
+  --panel: #ffffff;
+  --line: #d8e2ea;
+  --text-soft: #5f6b7d;
+  --accent: #0f766e;
+  --ink: #0f172a;
+}
+
+body {
+  @apply text-slate-900;
+  font-family: "Segoe UI", "Inter", Tahoma, sans-serif;
+  background:
+    radial-gradient(900px 420px at 8% -15%, rgba(20, 184, 166, 0.14) 0%, transparent 62%),
+    radial-gradient(800px 420px at 100% -10%, rgba(56, 189, 248, 0.12) 0%, transparent 58%),
+    linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 100%);
+  min-height: 100vh;
+}
+
+.container-page {
+  @apply max-w-7xl mx-auto px-4 py-6;
+}
+
+.card {
+  @apply rounded-2xl p-5;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+}
+
+.btn {
+  @apply px-4 py-2 rounded-xl font-semibold transition duration-200;
+  border: 1px solid transparent;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.08);
+}
+
+.btn-primary {
+  @apply btn text-white;
+  background: linear-gradient(135deg, #0f766e 0%, #0891b2 100%);
+}
+
+.btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700;
+}
+
+.btn-ghost {
+  @apply btn bg-white text-slate-700 hover:bg-slate-50;
+  border-color: var(--line);
+}
+
+.page-title {
+  @apply text-xl font-bold text-slate-950;
+}
+
+.table-modern {
+  @apply w-full text-sm;
+}
+
+.table-modern thead {
+  @apply bg-slate-50 text-xs uppercase tracking-wide text-slate-500;
+}
+
+.table-modern th {
+  @apply px-4 py-3 text-left font-semibold;
+}
+
+.table-modern td {
+  @apply border-t border-slate-100 px-4 py-3;
+}
+
+.table-modern tbody tr {
+  @apply transition hover:bg-teal-50/40;
+}
+
+.input {
+  @apply w-full rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand;
+  border: 1px solid #cfd8e3;
+  background: #fff;
+}
+
+.muted {
+  color: var(--text-soft);
+}
+
+.status-pill {
+  @apply inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold;
+}
+
+.status-upcoming {
+  @apply status-pill bg-sky-100 text-sky-700;
+}
+
+.status-live {
+  @apply status-pill bg-emerald-100 text-emerald-700;
+}
+
+.status-ended {
+  @apply status-pill bg-rose-100 text-rose-700;
+}
+
+.admin-shell {
+  background:
+    radial-gradient(900px 420px at 72% -20%, rgba(20, 184, 166, 0.16), transparent 60%),
+    radial-gradient(720px 360px at 16% 8%, rgba(59, 130, 246, 0.1), transparent 58%),
+    linear-gradient(180deg, #dbe7ee 0%, #cfdce4 100%);
+}
+
+.admin-shell main {
+  color: #1e293b;
+}
+
+.admin-shell header {
+  background: rgba(238, 246, 248, 0.84);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #0f172a;
+}
+
+.admin-shell .card,
+.admin-shell .bg-white {
+  background: rgba(248, 250, 252, 0.78) !important;
+  border-color: rgba(100, 116, 139, 0.32) !important;
+  color: #1e293b;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.12);
+}
+
+.admin-shell .page-title,
+.admin-shell .text-slate-950,
+.admin-shell .text-slate-900 {
+  color: #0f172a !important;
+}
+
+.admin-shell .text-slate-500,
+.admin-shell .text-slate-600,
+.admin-shell .muted {
+  color: #64748b !important;
+}
+
+.admin-shell .border-slate-200 {
+  border-color: rgba(100, 116, 139, 0.32) !important;
+}
+
+.admin-shell .bg-slate-50,
+.admin-shell .bg-slate-50\/70,
+.admin-shell .bg-slate-50\/80,
+.admin-shell .bg-slate-100 {
+  background-color: rgba(226, 232, 240, 0.62) !important;
+}
+
+.admin-shell .bg-rose-50,
+.admin-shell .bg-rose-50\/70 {
+  background-color: rgba(127, 29, 29, 0.26) !important;
+}
+
+.admin-shell .bg-emerald-50,
+.admin-shell .bg-emerald-50\/70 {
+  background-color: rgba(6, 78, 59, 0.24) !important;
+}
+
+.admin-shell .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.26) !important;
+}
+
+.admin-shell .border-rose-200,
+.admin-shell .border-emerald-200,
+.admin-shell .border-amber-200 {
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+.admin-shell .btn-ghost {
+  background: rgba(248, 250, 252, 0.88);
+  color: #1e293b;
+  border-color: rgba(100, 116, 139, 0.34);
+}
+
+.admin-shell .input {
+  background: rgba(248, 250, 252, 0.9);
+  border-color: rgba(100, 116, 139, 0.38);
+  color: #0f172a;
+}
+
+.admin-shell .table-modern thead {
+  background: rgba(226, 232, 240, 0.72);
+  color: #475569;
+}
+
+.admin-shell .table-modern td {
+  border-color: rgba(148, 163, 184, 0.34);
+}
+
+.admin-shell .table-modern tbody tr:hover {
+  background: rgba(20, 184, 166, 0.09);
+}
+
+.student-shell {
+  background:
+    radial-gradient(900px 420px at 78% -20%, rgba(14, 165, 233, 0.14), transparent 60%),
+    radial-gradient(720px 360px at 16% 8%, rgba(20, 184, 166, 0.12), transparent 58%),
+    linear-gradient(180deg, #eef6fa 0%, #dbe7ee 100%);
+}
+
+.student-shell .app-sidebar {
+  background: linear-gradient(180deg, #123145 0%, #102638 100%);
+}
+
+.student-shell header {
+  background: rgba(248, 250, 252, 0.84);
+  border-color: rgba(148, 163, 184, 0.45);
+}
