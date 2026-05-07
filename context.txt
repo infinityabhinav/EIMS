@@ -1,0 +1,641 @@
+
+
+---
+
+## 1. **Project Overview**
+
+**EIMS (Examination Integrity Management System)** is a full-stack web application designed to conduct secure online exams with built-in **tamper detection**. 
+
+**Core Purpose:**
+- Students take timed MCQ exams online
+- System automatically grades exams based on correct answers
+- Each result is stored in a **cryptographic chain** (similar to blockchain blocks) that detects if anyone tries to modify the results after submission
+- Admins can verify integrity to ensure no tampering has occurred
+
+**Key Differentiator:** It's not a distributed blockchain; it's a **local tamper-evident chain** using SHA-256 hashing stored in MongoDB.
+
+---
+
+## 2. **Technologies Used**
+
+### **Frontend**
+- **React 18** – UI framework
+- **Vite** – Build tool (faster than Create React App)
+- **React Router v6** – Client-side routing
+- **Axios** – HTTP requests
+- **TailwindCSS** – Utility-first styling
+- **CryptoJS** – Client-side hashing/encryption
+
+### **Backend**
+- **Node.js + Express.js** – Server framework
+- **MongoDB + Mongoose** – NoSQL database with schema validation
+- **JWT (jsonwebtoken)** – Stateless authentication
+- **bcryptjs** – Password hashing
+- **Helmet** – HTTP security headers
+- **Morgan** – HTTP request logging
+- **Express Rate Limiting** – DDoS protection
+- **CORS** – Cross-origin resource sharing
+
+### **Security Utilities**
+- **SHA-256 hashing** – Cryptographic hash function
+- **AES-256-CBC encryption** – Optional question encryption
+- **bcrypt with salt=12** – Password hashing
+
+---
+
+## 3. **Key Features**
+
+### **Admin Features**
+- ✅ Create exams with title, description, duration, start/end times
+- ✅ Publish/unpublish exams for student visibility
+- ✅ Add MCQ questions to exams (until exam starts)
+- ✅ Optionally encrypt questions before exam starts
+- ✅ View all student submissions and results
+- ✅ Generate dashboard analytics (total exams, students, submissions)
+- ✅ **Run integrity verification** to detect tampering across all results
+- ✅ View tampered result details (student name, marks, modification evidence)
+- ✅ Monitor question integrity (detect question tampering)
+- ✅ Access audit logs of all system actions (logins, creations, verifications)
+- ✅ View all registered students
+
+### **Student Features**
+- ✅ Register and login
+- ✅ View available published exams with their details
+- ✅ Take timed exams with real-time countdown
+- ✅ Navigation between questions with visual indicators (answered vs. unanswered)
+- ✅ Auto-submit exam when time runs out
+- ✅ View submitted exam results with marks and answers
+- ✅ Verify their own result integrity (check if their result was tampered)
+
+---
+
+## 4. **How Features Are Achieved**
+
+### **Exam Access & Time Control**
+- Each exam has `startTime` and `endTime` fields
+- System blocks exam submission outside the exam window
+- Students can only access questions during the allowed time period
+
+### **Automatic Grading**
+- When student submits answers, system retrieves correct answers from the database
+- Compares each submitted answer with the correct answer (1 mark per correct answer)
+- Stores final marks in result record
+
+### **Hash Chain (Core Integrity Mechanism)**
+Each **Result** record has:
+- `previousHash` – Hash of the previous result in the chain
+- `currentHash` – Hash computed from: `SHA256(studentId + examId + marks + timestamp + previousHash + canonicalAnswers)`
+
+**How It Works:**
+1. When a result is submitted, system fetches the latest result's `currentHash` (or "GENESIS" if first)
+2. Sets that as `previousHash` for the new result
+3. Computes `currentHash` using the deterministic hash formula
+4. If anyone later modifies marks/answers, the hash will no longer match
+5. When admin runs integrity verification, all hashes are recalculated and compared
+
+### **Question Integrity Chain**
+- Questions also use a similar hash chain (`previousHash` + `currentHash`)
+- Prevents tampering with question content after creation
+
+### **Encryption (Optional)**
+- Questions can be encrypted using AES-256-CBC before exam
+- Encrypted payload stored in `encryptedPayload` field
+- Decrypted on-demand during exam
+
+### **Access Control**
+- **JWT tokens** issued at login with user ID and role
+- Every API endpoint validates token and checks user role (`student` or `admin`)
+- Routes enforce role-based access (e.g., only admins can create exams)
+
+### **Audit Logging**
+- Every critical action logged: login, registration, exam creation, submission, verification
+- Logs include user ID, action description, status (success/failure), IP address, timestamp
+
+---
+
+## 5. **Database Structure**
+
+### **User Collection**
+```
+{
+  _id: ObjectId,
+  name: String,
+  email: String (unique),
+  password: String (bcrypt hashed),
+  role: "student" | "admin",
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### **Exam Collection**
+```
+{
+  _id: ObjectId,
+  title: String (unique),
+  description: String,
+  duration: Number (minutes),
+  startTime: Date,
+  endTime: Date,
+  isPublished: Boolean,
+  createdBy: ObjectId (ref: User),
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### **Question Collection**
+```
+{
+  _id: ObjectId,
+  examId: ObjectId (ref: Exam) - indexed,
+  question: String,
+  options: [String] (min 2),
+  correctAnswer: String,
+  encryptedPayload: String (optional AES-encrypted JSON),
+  questionTimestamp: Date,
+  previousHash: String ("GENESIS" for first question in exam),
+  currentHash: String (SHA-256),
+  integrityStatus: "valid" | "tampered",
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+
+### **Result Collection**
+```
+{
+  _id: ObjectId,
+  studentId: ObjectId (ref: User) - indexed,
+  examId: ObjectId (ref: Exam) - indexed,
+  answers: [{ questionId: String, selectedAnswer: String }],
+  marks: Number,
+  timestamp: Date,
+  previousHash: String ("GENESIS" for first result overall),
+  currentHash: String (SHA-256),
+  integrityStatus: "valid" | "tampered",
+  createdAt: Date,
+  updatedAt: Date
+}
+- Unique index on (studentId + examId) to prevent duplicate submissions
+```
+
+### **Log Collection**
+```
+{
+  _id: ObjectId,
+  userId: ObjectId (ref: User) or null,
+  action: String (e.g., "Login", "Submitted exam X"),
+  status: "success" | "failure",
+  ip: String,
+  timestamp: Date
+}
+```
+
+### **Relationships**
+- User → Exam (one user creates many exams via `createdBy`)
+- Exam → Question (one exam has many questions)
+- Exam → Result (one exam has many student results)
+- User → Result (one student has many results)
+- User → Log (one user has many log entries)
+
+---
+
+## 6. **Backend Routes & API Endpoints**
+
+### **Authentication** (`/api/auth`)
+```
+POST   /api/auth/register
+- Body: { name, email, password, role? }
+- Returns: { user, token }
+- Logs: Registration attempt (success/failure)
+
+POST   /api/auth/login
+- Body: { email, password }
+- Returns: { user, token }
+- Logs: Login attempt (success/failure)
+```
+
+### **Exams** (`/api/exam`)
+```
+POST   /api/exam/create (admin only)
+- Body: { title, description, duration, startTime, endTime, isPublished? }
+- Returns: Exam object
+- Validation: Title must be unique, endTime > startTime, endTime in future
+
+GET    /api/exam/all (authenticated)
+- Returns: Array of exams
+- Filter: Admins see all; students see published only
+
+GET    /api/exam/:id (authenticated)
+- Returns: Single exam object with creator details
+
+POST   /api/exam/submit (student only) — alias for /api/result/submit
+```
+
+### **Questions** (`/api/question`)
+```
+POST   /api/question/add (admin only)
+- Body: { examId, question, options[], correctAnswer, encrypt? }
+- Returns: Question object with hash chain
+- Validation: At least 2 options, correctAnswer must be in options
+- Blocking: Cannot add questions after exam starts
+
+GET    /api/question/exam/:examId (authenticated)
+- Returns: Array of questions for an exam
+- Filtering: Students can only access during exam window
+- Decryption: Automatically decrypts if encryptedPayload exists
+
+GET    /api/question/integrity/:examId (admin only)
+- Returns: Integrity verification report for all questions in exam
+```
+
+### **Results** (`/api/result`)
+```
+POST   /api/result/submit (student only)
+- Body: { examId, answers: [{ questionId, selectedAnswer }] }
+- Logic:
+  1. Validate exam time window
+  2. Check no duplicate submission exists
+  3. Auto-grade by comparing answers
+  4. Compute hash chain
+  5. Save result with integrityStatus = "valid"
+- Returns: Result object with marks
+
+GET    /api/result/student/:id (authenticated)
+- Returns: All results for a student
+- Auth: Student can access own results, admin can access any
+
+GET    /api/result/all (admin only)
+- Returns: All results in system
+
+GET    /api/result/students (admin only)
+- Returns: List of all student users and their submission counts
+
+GET    /api/result/dashboard/admin (admin only)
+- Returns: Dashboard metrics (total exams, students, submitted results, etc.)
+```
+
+### **Integrity** (`/api/integrity`)
+```
+GET    /api/integrity/verify (admin only)
+- Logic:
+  1. Fetch all results sorted by timestamp
+  2. For each result, recalculate hash with previousHash
+  3. Compare recalculated hash with stored currentHash
+  4. Flag mismatches as "tampered"
+  5. Return detailed report with tampered student info
+- Returns: {
+    totalRecords,
+    validRecords,
+    tamperedRecords,
+    tamperedIds[],
+    tamperedDetails: [{ resultId, studentName, studentEmail, examTitle, marks, timestamp, currentHash }],
+    questionIntegrity: { totalRecords, validRecords, tamperedRecords, tamperedPapers[] }
+  }
+- Logs: Verification action
+```
+
+### **Logs** (`/api/logs`)
+```
+GET    /api/logs (admin only)
+- Returns: Last 500 audit log entries (newest first)
+- Populated with user details (name, email, role)
+```
+
+---
+
+## 7. **Frontend Structure**
+
+### **Routing** (`/src/routes`)
+```
+App.jsx
+├─ Public Routes: /login, /register
+└─ Protected Routes (with ProtectedRoute guard):
+   ├─ / (redirect to dashboard based on role)
+   ├─ Student Routes (RoleRoute: ["student"])
+   │  ├─ /student/dashboard (overview)
+   │  ├─ /student/exams (available exams list)
+   │  ├─ /student/exam/:id (take exam component)
+   │  ├─ /student/results (student's submitted results)
+   │  └─ /student/integrity (verify own result integrity)
+   └─ Admin Routes (RoleRoute: ["admin"])
+      ├─ /admin/dashboard (overview & analytics)
+      ├─ /admin/create-exam (form to create exam)
+      ├─ /admin/add-questions (form to add questions)
+      ├─ /admin/question-papers (view all questions by exam)
+      ├─ /admin/students (list all students)
+      ├─ /admin/results (view all student results)
+      ├─ /admin/integrity (integrity verification report)
+      └─ /admin/logs (audit logs)
+```
+
+### **Context & State Management** (`/src/context`)
+```
+AuthContext.jsx
+├─ State: { user, token, isAuthenticated }
+├─ Methods: login(payload), logout()
+└─ Storage: localStorage.eims_auth
+```
+
+### **Services** (`/src/services`)
+```
+api.js
+├─ Axios instance with base URL
+└─ Auto-injects Authorization header from stored token
+
+authService.js
+├─ registerUser(data)
+└─ loginUser(data)
+
+examService.js (wraps all API calls)
+├─ fetchAllExams()
+├─ fetchExamById(id)
+├─ createExam(payload)
+├─ addQuestion(payload)
+├─ fetchQuestionsByExam(examId)
+├─ fetchQuestionPaperIntegrity(examId)
+├─ submitExam(payload)
+├─ fetchStudentResults(id)
+├─ fetchAllResults()
+├─ fetchStudents()
+├─ fetchAdminDashboard()
+├─ verifyIntegrity()
+└─ fetchLogs()
+```
+
+### **Components** (`/src/components`)
+```
+Common/
+├─ Loader.jsx (loading spinner)
+└─ StatCard.jsx (reusable stat display card)
+
+Layout/
+└─ AppShell.jsx (main layout wrapper with nav, sidebar)
+```
+
+### **Pages** (`/src/pages`)
+```
+Auth Pages/
+├─ LoginPage.jsx (login form)
+└─ RegisterPage.jsx (registration form)
+
+Student Pages/
+├─ StudentDashboard.jsx (overview)
+├─ AvailableExams.jsx (list publishable exams)
+├─ TakeExam.jsx (exam interface with timer, questions, answers)
+├─ StudentResults.jsx (list of submitted results)
+└─ IntegrityCheck.jsx (verify own result integrity)
+
+Admin Pages/
+├─ AdminDashboard.jsx (analytics, stat cards)
+├─ CreateExam.jsx (form to create new exam)
+├─ AddQuestions.jsx (form to add questions to exam)
+├─ ViewQuestionPapers.jsx (view questions by exam)
+├─ StudentList.jsx (table of all students)
+├─ AdminResults.jsx (table of all submissions)
+├─ IntegrityMonitor.jsx (run integrity check, display tampered records)
+└─ ActivityLogs.jsx (table of audit logs)
+```
+
+### **Styling**
+- **TailwindCSS** for all styling
+- **PostCSS** for Tailwind processing
+- Global utility classes in `index.css`
+- Custom utility classes like `.card`, `.btn-primary`, `.input`, etc.
+
+---
+
+## 8. **Authentication & Security**
+
+### **User Registration**
+1. User submits name, email, password, optional role
+2. System checks for duplicate email
+3. Password hashed with bcrypt (salt rounds = 12)
+4. User created with `role = "student"` by default (can set to "admin")
+5. JWT issued immediately
+6. Login attempt logged
+
+### **User Login**
+1. User submits email & password
+2. System finds user by email
+3. bcrypt compares submitted password with stored hash
+4. If match: JWT issued with user `id` and `role`
+5. Token stored in client's `localStorage`
+6. Login/failure logged with IP address
+
+### **JWT Structure**
+- **Payload:** `{ id: userId, role: "student"|"admin" }`
+- **Secret:** Stored in `JWT_SECRET` env variable
+- **Expiration:** Default 1 day (configurable via `JWT_EXPIRES_IN`)
+- **Transmission:** `Authorization: Bearer <token>` header
+
+### **Role-Based Access Control (RBAC)**
+```
+Admin-only endpoints:
+  - POST /api/exam/create
+  - POST /api/question/add
+  - GET /api/result/all
+  - GET /api/result/students
+  - GET /api/result/dashboard/admin
+  - GET /api/integrity/verify
+  - GET /api/logs
+
+Student-only endpoints:
+  - POST /api/exam/submit (alias of result/submit)
+  - POST /api/result/submit
+
+Open endpoints (authenticated only):
+  - GET /api/exam/all (filtered by student vs admin)
+  - GET /api/exam/:id
+  - GET /api/question/exam/:examId (filtered by time window)
+  - GET /api/result/student/:id (access control: own data or admin)
+```
+
+### **Password Security**
+- Passwords never stored in plain text
+- bcrypt with automatic salt generation
+- Salt rounds = 12 (computationally expensive, resistant to brute-force)
+- Comparison uses timing-safe algorithm (prevents timing attacks)
+
+### **Network Security**
+- **Helmet.js** – Sets security HTTP headers (XSS, clickjacking, MIME-type protection)
+- **CORS** – Restricted to `CLIENT_URL` (prevents cross-origin attacks)
+- **Rate Limiting** – 300 requests per 15 minutes per IP
+- **HTTPS (in production)** – Should be enforced in deployment
+
+### **Data Validation**
+- Email format validation
+- Required field checks
+- Enum validation (role ∈ ["student", "admin"])
+- Date format validation
+- Array length validation (options ≥ 2)
+
+---
+
+## 9. **Integrity Monitoring (Detailed)**
+
+### **Why Hash Chains?**
+Traditional databases can be modified: Admin could manually change `marks` field. Hash chains make this detectable.
+
+### **How It Works**
+
+#### **Storing Results**
+When student submits exam:
+```javascript
+// 1. Fetch last result's currentHash (or "GENESIS" if first)
+previousHash = await getPreviousHash()  // e.g., "abc123..." or "GENESIS"
+
+// 2. Create payload
+payload = `${studentId}|${examId}|${marks}|${timestamp}|${previousHash}|${canonicalAnswers}`
+
+// 3. Hash it
+currentHash = SHA256(payload)  // e.g., "def456..."
+
+// 4. Store result
+Result.create({
+  studentId, examId, answers, marks, timestamp,
+  previousHash: "abc123...",
+  currentHash: "def456...",
+  integrityStatus: "valid"
+})
+```
+
+#### **Verifying Integrity**
+When admin clicks "Verify Integrity":
+```javascript
+1. Fetch ALL results sorted by timestamp
+2. Loop through each result:
+   - previousHash_from_db = result.previousHash
+   - currentHash_from_db = result.currentHash
+   
+   - recalculate = SHA256(studentId|examId|marks|timestamp|previousHash|canonicalAnswers)
+   
+   - if (previousHash_from_db ≠ expected_previous) → TAMPERED
+   - if (currentHash_from_db ≠ recalculate) → TAMPERED
+   - Mark result with integrityStatus = "tampered"
+   
+   - Update previousHash for next iteration
+```
+
+#### **Attack Scenarios**
+```
+Scenario 1: Direct mark modification
+- Attacker: Change marks from 5 to 10 in database
+- Detection: Recalculated hash won't match → TAMPERED ✓
+
+Scenario 2: Selective result deletion & re-insertion
+- Attacker: Delete result B, modify it, re-insert
+- Problem: Previous result C's previousHash still points to old chain
+- Result C's previousHash becomes invalid → C detected as TAMPERED ✓
+
+Scenario 3: Question tampering
+- Attacker: Change correctAnswer in a question
+- Detection: Question hash chain recomputed → TAMPERED ✓
+```
+
+### **Question Integrity Chain**
+- Similar to results, but scoped per exam
+- Each question linked to previous question in same exam
+- Prevents post-exam modification of correct answers
+
+### **Admin Dashboard Shows:**
+```
+Results:
+- Total Records: 150
+- Valid Records: 148
+- Tampered Records: 2
+- Details: [{ studentName, studentEmail, examTitle, marks, timestamp, currentHash }, ...]
+
+Questions:
+- Total Questions: 450
+- Valid Questions: 450
+- Tampered Questions: 0
+```
+
+---
+
+## 10. **Other Notable Aspects**
+
+### **Configuration**
+**Server Environment Variables** (`.env`)
+```
+NODE_ENV=development
+PORT=3000
+MONGO_URI=mongodb://localhost:27017/eims
+JWT_SECRET=your_super_secret_key_here
+JWT_EXPIRES_IN=1d
+CLIENT_URL=http://localhost:5173
+```
+
+**Client Environment Variables** (`.env`)
+```
+VITE_API_URL=http://localhost:3000/api
+```
+
+### **Error Handling**
+- Centralized error middleware catches all unhandled errors
+- Returns consistent JSON error responses
+- 404 handler for unknown routes
+- Validation errors return 400
+- Authentication errors return 401
+- Authorization errors return 403
+- Server errors return 500
+
+### **Logging**
+- Morgan logs all HTTP requests in development
+- Detailed logs in production
+- Custom audit logging for security-critical events
+- Each log includes IP address for tracking
+
+### **Development Workflow**
+- **Backend:** `npm run dev --workspace server` (runs with nodemon, auto-restart on changes)
+- **Frontend:** `npm run dev --workspace client` (runs Vite dev server with hot reload)
+- **Both together:** `npm run dev` (from root, uses concurrently)
+- **Build:** `npm run build --workspace client` (generates optimized bundle)
+
+### **Deployment Ready**
+- Database connection validation on startup
+- Environment variable validation
+- Security headers configured
+- Rate limiting configured
+- CORS configured
+- Morgan logging for production monitoring
+- Error handling comprehensive
+
+### **Time-Based Access Control**
+```javascript
+if (now < exam.startTime || now > exam.endTime) {
+  return "Exam submission is allowed only during exam window"
+}
+```
+This prevents:
+- Early submissions before exam starts
+- Late submissions after exam ends
+- Automatic time-based access control without manual intervention
+
+### **Canonical Answer Representation**
+Answers are sorted before hashing to ensure:
+```javascript
+// These produce the same hash (prevents order-based tampering)
+[{ questionId: "2", answer: "B" }, { questionId: "1", answer: "A" }]
+[{ questionId: "1", answer: "A" }, { questionId: "2", answer: "B" }]
+```
+
+### **Auto-Submit Feature**
+- TakeExam component counts down in real-time
+- When `secondsLeft = 0`, exam auto-submits
+- Student gets success message "Auto-submitted on timeout"
+
+---
+
+## **Summary**
+
+EIMS is a comprehensive, production-ready examination system that combines:
+- **Standard exam functionality** (creation, MCQ questions, timed taking)
+- **Cryptographic integrity verification** (hash chains, tamper detection)
+- **Enterprise security** (JWT auth, bcrypt, CORS, rate limiting, audit logging)
+- **Role-based access control** (admin vs student workflows)
+- **Real-time features** (exam countdown timers, instant grading)
+
+The system ensures that no submitted result can be modified without detection, making it ideal for high-stakes exams or compliance-sensitive environments.
